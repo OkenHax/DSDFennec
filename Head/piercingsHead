@@ -1,0 +1,181 @@
+//====================================================================================================
+// (c)2010 Elise Falguera
+//====================================================================================================
+//====================================================================================================
+integer CHANNEL;
+
+
+list primGroups  =[   "1",      "2",          "3",     "4"];
+list groupNames  =["NoseBridge", "NoseSides", "Nose", "Sides"];
+list colorEnabled=[ TRUE,     TRUE,         TRUE,    TRUE];
+
+list groupShows=[TRUE, TRUE, TRUE, TRUE, TRUE];
+list groupStart=[0, 0, 0,0,0];
+list groupPrims=[];
+
+integer currentIndex;
+
+list colorNames=["random", "black", "gray","white","red","purple", "fuchsia","green","lime","yellow","blue", "aqua"];
+list colorValues=[
+"", <0.0,0.0,0.0>,<0.5,0.5,0.5>,<1.0,1.0,1.0>,<1.0,0.0,0.0>,<0.5,0.0,0.5>,<1.0,0.0,1.0>,<0.0,0.5,0.0>,<0.0,1.0,0.0>,<1.0,1.0,0.0>,<0.0,0.0,1.0>,<0.0,1.0,1.0>];
+
+float clickTime;
+integer touching=FALSE;
+
+loadPrims(){
+    integer groupCount=llGetListLength(primGroups);    
+    groupPrims=[];
+    while(--groupCount>=0){
+        string group=llList2String(primGroups, groupCount);
+        integer i=llGetNumberOfPrims();
+                groupStart=llListReplaceList(groupStart, [0], groupCount, groupCount);
+        while(i>=1){
+            if(llList2String(llParseString2List(llGetLinkName(i), [" "], []), 1)==group){
+                groupPrims=[i]+groupPrims;
+                groupStart=llListReplaceList(groupStart, [llList2Integer(groupStart, groupCount)+1],groupCount, groupCount);
+            }
+            --i;
+        }
+    }
+    list tmp=[0];
+    integer xx;
+    for(groupCount=0; groupCount<llGetListLength(primGroups); groupCount++){
+        xx+=llList2Integer(groupStart, groupCount);
+        tmp+=xx;
+    }
+    groupStart=tmp;
+}
+
+setColor(integer index, string color){
+    string name="P "+(string)llList2String(primGroups,index)+" C";
+    integer i=llGetNumberOfPrims();
+    if(color=="random"){
+        vector c=llList2Vector(colorValues, llListFindList(colorNames, [color]));
+        while(i>=1){
+            if(llGetLinkName(i)==name){
+                llSleep(0.01);
+                vector c=llList2Vector(colorValues, (integer)llFrand(llGetListLength(colorValues)));
+                llSetLinkColor(i,c, ALL_SIDES);
+            }
+                --i;
+        }
+    }else{
+        vector c=llList2Vector(colorValues, llListFindList(colorNames, [color]));
+        while(i>=1){
+            if(llGetLinkName(i)==name){
+                llSetLinkColor(i,c, ALL_SIDES);
+            }
+                --i;
+        }
+    }
+}
+
+switchShow(integer index, integer show){
+    integer begin=llList2Integer(groupStart, index);
+    integer end  =llList2Integer(groupStart, index+1);
+    if(!show){ //Hide
+        groupShows=llListReplaceList(groupShows, [FALSE], index, index);
+        while(--end>=begin){
+            //llSetLinkAlpha(, 0.0, ALL_SIDES);
+            llSetLinkPrimitiveParamsFast(
+                llList2Integer(groupPrims, end),
+                [PRIM_COLOR, ALL_SIDES, 
+                    llList2Vector(llGetLinkPrimitiveParams(llList2Integer(groupPrims, end), [PRIM_COLOR, 0]), 0), 
+                    0.0,
+                 PRIM_GLOW, ALL_SIDES, 0.0]);
+        }
+    }else{
+        groupShows=llListReplaceList(groupShows, [TRUE], index, index);
+        while(--end>=begin){
+            //llSetLinkAlpha(llList2Integer(groupPrims, end), 1.0, ALL_SIDES);
+            if(llList2String(llParseString2List(llGetLinkName(llList2Integer(groupPrims, end)), [" "], []), 2)=="C"){    
+                llSetLinkPrimitiveParamsFast(
+                    llList2Integer(groupPrims, end),
+                    [PRIM_COLOR, ALL_SIDES, 
+                        llList2Vector(llGetLinkPrimitiveParams(llList2Integer(groupPrims, end), [PRIM_COLOR, 0]), 0), 
+                        1.0,
+                     PRIM_GLOW, ALL_SIDES, 0.2]);
+            }else{
+                llSetLinkPrimitiveParamsFast(
+                    llList2Integer(groupPrims, end),
+                    [PRIM_COLOR, ALL_SIDES, 
+                        llList2Vector(llGetLinkPrimitiveParams(llList2Integer(groupPrims, end), [PRIM_COLOR, 0]), 0), 
+                        1.0]);
+            }
+        }
+    }
+}
+
+forceShow(integer index){
+    integer begin=llList2Integer(groupStart, index);
+    integer end  =llList2Integer(groupStart, index+1);
+    
+    groupShows=llListReplaceList(groupShows, [TRUE], index, index);
+    while(--end>=begin){
+        llSetLinkAlpha(llList2Integer(groupPrims, end), 1.0, ALL_SIDES);
+    }
+}
+
+default
+{
+    state_entry()
+    {
+        CHANNEL=((integer)llFrand(-100000.0)-200000);
+        llListen(CHANNEL, "", llGetOwner(), "");
+        loadPrims();
+        integer i=llGetListLength(primGroups);
+        while(--i>=0) forceShow(i);
+    }
+    
+    changed(integer change){
+        if(change&CHANGED_OWNER) llResetScript();
+        if(change&CHANGED_LINK) llResetScript();
+    }
+    
+    listen(integer channel, string name, key id, string message){
+        integer index=llListFindList(groupNames, [message]);
+        if(index!=-1){
+            currentIndex=index;
+            if(llList2Integer(colorEnabled, index)){
+                llDialog(llGetOwner(), llGetObjectName()+"'s piercings", ["color", "on", "off"], CHANNEL); 
+            }else{
+                llDialog(llGetOwner(), llGetObjectName()+"'s piercings", ["on", "off"], CHANNEL); 
+            }
+        }else if(message=="color"){
+            llDialog(llGetOwner(), llGetObjectName()+"'s piercings", colorNames, CHANNEL);     
+        }else if(message=="on"){
+            switchShow(currentIndex, TRUE);        
+        }else if(message=="off"){
+            switchShow(currentIndex, FALSE);
+        }else if((index=llListFindList(colorNames, [message]))!=-1){
+            setColor(currentIndex, message);     
+        }
+    }
+    
+    touch_start(integer total_number){
+        if(llDetectedKey(0)==llGetOwner()){
+            touching=TRUE;
+            clickTime=llGetTime();
+        }  
+    } 
+    
+    touch(integer total_number){
+        if(llDetectedKey(0)==llGetOwner()){
+            if(touching){
+                float t=llGetTime()-clickTime;
+                if(t>=1.0){                
+                    touching=FALSE;
+                    llDialog(llGetOwner(), llGetObjectName()+"'s piercings", groupNames, CHANNEL);
+                }
+            }
+        }
+    }    
+    
+    touch_end(integer total_number){
+        if(llDetectedKey(0)==llGetOwner()){
+            if(touching){
+                touching=FALSE;
+            }
+        }
+    }
+}
