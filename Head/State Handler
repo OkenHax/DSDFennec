@@ -1,0 +1,235 @@
+//====================================================================================================
+// (c)2010 Elise Falguera
+//====================================================================================================
+//====================================================================================================
+string NOTECARD="settings";
+//===================
+integer CHANNEL;
+integer CHANNEL_JAWTALKING;
+
+integer STATE_CHECK_LAG;
+float DILATION_LAG_LIMIT;
+//===================
+key owner; 
+
+integer isSleeping;
+ 
+float lastDilation;
+integer lastInfos;
+
+integer needAnimCheck;
+integer needInfoCheck;
+//===================
+key kQuery;
+integer iLine;
+
+integer animPerm;
+ 
+integer checkTalk;
+integer isTalking;
+integer bumpTalk;
+
+integer checkLag;
+
+list allInfos=[
+"STATE_CHECK_TYPE", AGENT_TYPING,
+"STATE_CHECK_AWAY", AGENT_AWAY,
+"STATE_CHECK_BUSY", AGENT_BUSY
+];
+integer infoChecks;
+
+//I want "const" keyword, that should be shared between scripts
+list allAnimations=[
+"STATE_CHECK_CROUNCH",     "Crouching",     "crouch",
+"STATE_CHECK_HOVER",       "Hovering",      "hover",
+"STATE_CHECK_HOVERDOWN",   "Hovering Down", "hoverdown",
+"STATE_CHECK_HOVERUP",     "Hovering Up",   "hoverup",
+"STATE_CHECK_JUMP",        "Jumping",       "jump",
+"STATE_CHECK_PREJUMP",     "PreJumping",    "prejump",
+"STATE_CHECK_RUN",         "Running",       "run",
+"STATE_CHECK_SIT",         "Sitting",       "sit",
+"STATE_CHECK_GROUNDSIT",   "Sitting on Ground","groundsit",
+"STATE_CHECK_STRID",       "Striding",      "stride",
+"STATE_CHECK_FLY",         "Flying",        "fly",
+"STATE_CHECK_SLOWFLY",     "FlyingSlow",    "flyslow",
+"STATE_CHECK_FALL",        "Falling Down",  "flydown",
+"STATE_CHECK_STAND",       "Standing",      "stand",
+"STATE_CHECK_LAND",        "Landing",       "land",
+"STATE_CHECK_SOFTLAND",    "Soft Landing",  "softland",
+"STATE_CHECK_CROUNCHWALK", "CrouchWalking", "crounchwalk",
+"STATE_CHECK_TURNLEFT",    "Turning Left",  "turnleft",
+"STATE_CHECK_TURNRIGHT",   "Turning Right", "turnright",
+"STATE_CHECK_WALK",        "Walking",       "walk"
+];
+list animationChecks;
+list animationCommands;
+
+string lastAnimation;
+string lastAnimationCommand;
+//===============================================================================================
+//===============================================================================================
+string strReplace(string str, string search, string replace) {
+    return llDumpList2String(llParseStringKeepNulls((str = "") + str, [search], []), replace);
+}
+//===============================================================================================
+
+say(string s){
+    llSay(CHANNEL, s);
+}
+
+notecardLine(string _line){
+    list l=llParseString2List(_line, [":"], []);
+    string cmd=llList2String(l, 0);
+    string param=llList2String(l, 1);
+    integer index=llListFindList(allAnimations, [cmd]);
+    
+    if(index!=-1){
+        if(param=="TRUE"){ //Just skip if not true
+            animationChecks+=llList2String(allAnimations, index+1);
+            animationCommands+=llList2String(allAnimations, index+2);
+            needAnimCheck=TRUE;
+        }
+    }else{
+        index=llListFindList(allInfos, [cmd]);
+        if(index!=-1){
+            if(param=="TRUE"){
+                infoChecks=infoChecks|llList2Integer(allInfos, index+1);
+                needInfoCheck=TRUE;
+            }
+        }else{
+            if(cmd=="STATE_CHECK_TALK"){
+                checkTalk=(param=="TRUE");
+            }else if(cmd=="STATE_CHECK_LAG"){
+                checkLag=(param=="TRUE");
+            }else if(cmd=="CHANNEL"){
+                CHANNEL=llList2Integer(l, 1);
+            }else if(cmd=="CHANNEL_JAWTALK"){
+                CHANNEL_JAWTALKING=llList2Integer(l, 1);
+            }
+        }
+    }
+}
+
+checkInfos(){    
+    integer infos=llGetAgentInfo(owner)&infoChecks;
+    integer change=infos^lastInfos;
+    if(change!=0){
+        if(change&AGENT_TYPING){
+            if(infos&AGENT_TYPING) say("all state start type");
+                else say("all state stop type");
+        }else if(change&AGENT_AWAY){
+            if(infos&AGENT_AWAY) say("all state start away");
+                else say("all state stop away");
+        }else if(change&AGENT_BUSY){
+            if(infos&AGENT_BUSY) say("all state start busy");
+                else say("all state stop busy");
+        }
+
+        lastInfos=infos;
+    }
+}
+
+checkAnim(){
+    string anim=llGetAnimation(owner);
+    if(anim!=lastAnimation){
+        if(lastAnimation!="") say("all state stop "+lastAnimationCommand);
+        integer index=llListFindList(animationChecks, [anim]);        
+        lastAnimationCommand=llList2String(animationCommands, index);
+        lastAnimation=anim;        
+        if(index!=-1){            
+            say("all state start "+lastAnimationCommand);
+        }
+    }
+}
+
+checkLags(){
+}
+//===============================================================================================
+//===============================================================================================
+default{
+    state_entry() {
+        owner=llGetOwner();
+        kQuery = llGetNotecardLine(NOTECARD, iLine=0);
+    }
+    
+    changed(integer change){   
+        if(change & CHANGED_OWNER) llResetScript();
+        if(change & CHANGED_INVENTORY) llResetScript();    
+        if(change & CHANGED_LINK)llResetScript();    
+    }
+    
+    dataserver(key query_id, string data) {
+        if (query_id == kQuery) {
+            if(data == EOF){
+                state run;
+            }else{
+                kQuery = llGetNotecardLine(NOTECARD, ++iLine);
+                if((data!="") && (llGetSubString(data, 0, 0)!="#")){
+                    notecardLine(data);
+                }
+            }
+        }
+    }
+}
+//===============================================================================================
+state run{
+    state_entry(){
+        llSetTimerEvent(0.3);
+        owner=llGetOwner();
+        if(needAnimCheck){
+            animPerm=FALSE;
+            llRequestPermissions(owner, PERMISSION_TRIGGER_ANIMATION);
+        }
+        if(checkTalk){ 
+            llListen(CHANNEL_JAWTALKING, "", owner, "");
+        }
+    }
+
+    run_time_permissions(integer perm) {
+        if (perm & PERMISSION_TRIGGER_ANIMATION) {
+            animPerm=TRUE;
+        }
+    }
+
+    listen(integer chan, string name, key id, string message){
+        list l=llParseString2List(message, [" "], []);
+        if(llList2String(l, 0)=="JT"){
+            bumpTalk=4;
+            if(!isTalking){
+                isTalking=TRUE;
+                say("all state start talk");
+            }
+        }
+    }
+    
+    changed(integer change){
+        if(change&CHANGED_OWNER) llResetScript();
+        if((change&CHANGED_TELEPORT) || (change&CHANGED_REGION)){
+            lastDilation=1.0;
+        }
+    }
+
+    timer(){
+        if(isSleeping){
+            float dilation=llGetRegionTimeDilation();
+            if((dilation>0.9) && (lastDilation>0.9)){
+                //back to normal
+                llSetTimerEvent(0.3);
+                isSleeping=FALSE;
+                say("all sleep off");
+                llOwnerSay("Lag control: Enabling all features.");
+            }
+            lastDilation=(lastDilation+dilation)/2;
+        }else{
+            if(checkLag) checkLags();
+            if(checkTalk){
+                if( ((--bumpTalk)==0) && isTalking){
+                    isTalking=FALSE;
+                    say("all state stop talk");
+                }
+            }
+            if(needInfoCheck) checkInfos();
+            if(needAnimCheck&&animPerm) checkAnim();
+        }
+    }
+}
