@@ -1,0 +1,306 @@
+//====================================================================================================
+// Script Version: 2.0
+// (c)2010 Elise Falguera
+//====================================================================================================
+//====================================================================================================
+list IDs;
+integer CHANNEL;
+//===================
+key owner;
+
+list linkNames=["color1", "color2", "highlight1", "highlight2"];
+list linkNumbers;
+
+integer feedbackEnabled=TRUE;
+integer isDebugging=TRUE;
+
+integer currentIris;
+integer currentHighlight;
+integer currentType;
+
+list irisTextures=[
+    //"name", "uuid_primary", "uuid_secondary", "uuid_highlight1", "alpha_highlight"
+    //"default", "5fc916cd-93b5-3937-78a1-7e795f73fe7c", "38e6251b-e2ef-3cb8-f289-0a2fa051c981", "f92a2e8a-2053-8a1a-29ea-b8c7860b6bd7", "8dcd4a48-2d37-4909-9f78-f7a9eb4ef903", 1.0, 2.0,
+    "default", "0a9597a2-ed43-49ea-937e-068e8ac03d8e", "6e9cfd00-84fc-3f3d-3436-0dbe01609e1f", "d713af6a-3739-cef1-fff9-c2aeb61f255e", "8dcd4a48-2d37-4909-9f78-f7a9eb4ef903", 1.0, 2.0,
+    "toon", "2aca2ba7-2127-df83-78e9-02b410c93178", "009b53a1-f3ca-e055-9c12-0c3842d4ca54", "55d6856f-0289-3ab7-fe90-04658c92508a", "8dcd4a48-2d37-4909-9f78-f7a9eb4ef903", 0.5, 1.0, 
+    "toy", "ad83a2de-1b95-c62b-d8fc-a25f44242ea8", "03747af4-cef8-0aec-ba34-344d0d67ae5b", "2818b7c3-1882-eea3-c3ee-7eabb0973078", "7ba29331-2316-df3e-7a3b-54fea1e7931a", 1.0, 1.0
+];
+
+list scleraTextures=[
+    //"name", "uuid_primary"
+    "default", "29bdc5ad-eedc-97c7-4d33-40ba544d5070"
+];
+
+list pupilTypes=[
+    //"name", "uuid", "min", "max"
+    "fox", "04019d82-787f-8109-f13d-e4a3e7a7570f", 1.01, 3.900,
+    "round", "36738baf-4007-be13-2668-b5c5d032091e", 1.100, 3.900,
+    "feline", "965ea003-ecde-3bac-5531-36f2573589c1", 1.050, 3.900,
+    "goat", "1a9af0e1-1e9a-469e-8bd4-42a857a9a404", 1.000, 3.300,
+    "star", "e8529d42-73bf-a20b-5696-d0977161ee5b", 1.300, 3.900,
+    "heart", "08ab9158-cec8-c6c8-66df-2b45bfbb28d0", 1.200, 2.600,
+    "fantasy", "aa2d2388-4b1b-d589-7ac8-4ac83b2c86f1", 1.100, 2.700
+];
+//===================
+key kQuery;
+integer iLine;
+string NOTECARD="settings";
+//====================================================================================================
+setIrisTexture(string _textureName, integer _feedback){
+    integer index=llListFindList(irisTextures, [_textureName]);
+    if(index!=-1){
+        currentIris=index;
+        llSetLinkTexture(getLink("color1"),llList2Key(irisTextures, index+1), ALL_SIDES);
+        llSetLinkTexture(getLink("color2"),llList2Key(irisTextures, index+2), ALL_SIDES);
+        llSetLinkTexture(getLink("highlight1"),llList2Key(irisTextures, index+3), ALL_SIDES);
+        key h2=llList2Key(irisTextures, index+4);
+        if(h2!=NULL_KEY) 
+            llSetLinkTexture(getLink("highlight2"),llList2Key(irisTextures, index+4), ALL_SIDES);
+        if(_feedback) feedback("Setting iris texture to: "+_textureName);
+
+    }else feedback("Unknown iris texture: "+_textureName);
+}
+
+setPartColor(string _part, string _colorValue){    
+    list l=llParseString2List(_colorValue, [",", ";", " ","<", ">"], []);
+    if(llGetListLength(l)==3){
+        vector v;
+        v.x=llList2Float(l, 0)/255.0;
+        v.y=llList2Float(l, 1)/255.0;
+        v.z=llList2Float(l, 2)/255.0;
+        integer index=llListFindList(linkNames, [_part]);
+        if(index!=-1){ 
+            llSetLinkColor(llList2Integer(linkNumbers, index), v, ALL_SIDES);            
+        }else feedback("unknown eye part: "+_part);
+    }else feedback(_colorValue+" doesn't seems to be a color vector");
+}
+
+setScleraTexture(string _textureName, integer _feedback){
+    integer index=llListFindList(scleraTextures, [_textureName]);
+    if(index!=-1){
+        if(_feedback) feedback("Setting sclera texture to: "+_textureName);
+        llSetLinkTexture(1,llList2Key(scleraTextures, index+1), ALL_SIDES);        
+    }else feedback("Unknown sclera texture: "+_textureName);    
+}
+
+setScleraColor(string _colorValue){
+    list l=llParseString2List(_colorValue, [",", ";", " ","<", ">"], []);
+    if(llGetListLength(l)==3){
+        vector v;
+        v.x=llList2Float(l, 0)/255.0;
+        v.y=llList2Float(l, 1)/255.0;
+        v.z=llList2Float(l, 2)/255.0;
+        llSetLinkColor(1, v, ALL_SIDES);
+    }else feedback(_colorValue+" doesn't seems to be a color vector");
+}
+
+setPupilDilation(string _dilation, integer _feedback){
+    if(_dilation=="followsun"){
+        llSetTimerEvent(60.0);
+        feedback("Pupil will now follow simulator's sun.");
+        updateSunDilation();
+    }else{
+        llSetTimerEvent(0.0);
+        float d=(float)_dilation;
+        if(d<0) d=0;
+        if(d>100) d=100;
+        if(_feedback) feedback("Pupil dilation set to:"+(string)d+"%");
+        
+        float min=llList2Float(pupilTypes, currentType+2);
+        float max=llList2Float(pupilTypes, currentType+3);
+        
+        d=(((max-min)*d)/100.0)+min;
+        
+        llSetLinkPrimitiveParamsFast(getLink("color1"),[PRIM_TEXTURE, ALL_SIDES, llList2Key(irisTextures, currentIris+1) , <llList2Float(irisTextures, currentIris+5), d, 0.0>, <0.0, 0.5, 0.0>, 0.0]);
+        llSetLinkPrimitiveParamsFast(getLink("color2"),[PRIM_TEXTURE, ALL_SIDES, llList2Key(irisTextures, currentIris+2), <llList2Float(irisTextures, currentIris+5), d, 0.0>, <0.0, 0.5, 0.0>, 0.0]);
+        llSetLinkPrimitiveParamsFast(getLink("highlight1"),[PRIM_TEXTURE, ALL_SIDES, llList2Key(irisTextures, currentIris+3), <llList2Float(irisTextures, currentIris+5), d, 0.0>, <0.0, 0.5, 0.0>, 0.0]);
+    }
+}
+
+setPupilType(string _typeName){
+    integer index=llListFindList(pupilTypes, [_typeName]);
+    if(index!=-1){        
+        feedback("Set pupil type to: "+_typeName);
+        
+        llSetLinkPrimitiveParamsFast(getLink("color1"),[PRIM_TYPE, PRIM_TYPE_SCULPT, llList2Key(pupilTypes, index+1), PRIM_SCULPT_TYPE_CYLINDER]);
+        llSetLinkPrimitiveParamsFast(getLink("color2"),[PRIM_TYPE, PRIM_TYPE_SCULPT, llList2Key(pupilTypes, index+1), PRIM_SCULPT_TYPE_CYLINDER]);
+        llSetLinkPrimitiveParamsFast(getLink("highlight1"),[PRIM_TYPE, PRIM_TYPE_SCULPT, llList2Key(pupilTypes, index+1), PRIM_SCULPT_TYPE_CYLINDER]);
+    }else{
+        feedback("Unknown pupil type: "+_typeName);
+    }
+}
+//====================================================================================================
+processIris(list _params){
+    string cmd=llList2String(_params, 1);
+    if(cmd=="texture") setIrisTexture(llList2String(_params, 2), TRUE);
+    else if(cmd=="color"){ 
+        setPartColor(llList2String(_params, 2), llDumpList2String(llList2List(_params,3,-1), " "));
+    }else feedback("Unknown iris command: "+cmd);
+}
+
+processSclera(list _params){
+    string cmd=llList2String(_params, 1);
+    if(cmd=="texture") setScleraTexture(llList2String(_params, 2), TRUE);
+    else if(cmd=="color") setScleraColor(llList2String(_params, 2));
+    else feedback("Unknown sclera command: "+cmd);
+}
+
+processPupil(list _params){
+    string cmd=llList2String(_params, 1);
+    if(cmd=="dilation") setPupilDilation(llList2String(_params, 2), TRUE);
+    else if(cmd=="type") setPupilType(llList2String(_params, 2));
+    else feedback("Unknown pupil command: "+cmd);
+}
+
+processSetting(list _params){
+    string cmd=llList2String(_params, 1);
+    if(cmd=="fullbright"){
+        if(llList2String(_params, 2)=="on"){
+            feedback("Full bright switched ON");
+            llSetLinkPrimitiveParams(LINK_ALL_OTHERS,[PRIM_FULLBRIGHT, ALL_SIDES, TRUE]);
+        }else{
+            feedback("Full bright switched OFF");
+            llSetLinkPrimitiveParams(LINK_ALL_OTHERS,[PRIM_FULLBRIGHT, ALL_SIDES, FALSE]);
+        }
+    }else if(cmd=="glow"){
+        float x=llList2Float(_params, 2);
+        if(x>0.0){
+            feedback("Glow set to: "+llList2String(_params, 2));
+            llSetLinkPrimitiveParams(LINK_ALL_OTHERS,[PRIM_GLOW, ALL_SIDES, x/200.0]);
+        }else{
+            feedback("Glow switched off.");
+            llSetLinkPrimitiveParams(LINK_ALL_OTHERS,[PRIM_GLOW, ALL_SIDES,0.0]);
+        }
+    }
+}
+
+//====================================================================================================
+feedback(string _message){
+    if(feedbackEnabled) llOwnerSay(_message);
+}
+
+debug(string _message){
+    if(isDebugging) llOwnerSay(_message);
+}
+
+integer getChannel(key _owner){
+    return
+        -100000+(integer)("0x"+llList2String(llParseString2List(_owner, ["-"], []), 1));
+}
+
+updateSunDilation(){
+    vector s=llGetSunDirection();
+    s.z=(s.z+1)/2.0;
+    s.z=(1.0-s.z)*100.0;
+    setPupilDilation((string)s.z, FALSE);    
+}
+
+integer getLink(string n){
+    return llList2Integer(linkNumbers, llListFindList(linkNames, [n]));
+}
+
+loadPrims(){
+    linkNumbers=linkNames;
+    integer j=llGetListLength(linkNames);
+    while(--j>=0){
+        string name=llList2String(linkNames, j);
+        integer i=llGetNumberOfPrims();
+        while(i>1){
+            if(llGetLinkName(i)==name){
+                linkNumbers=llListReplaceList(linkNumbers, [i], j, j);
+                jump next;
+            }
+            --i;
+        }
+        @next;
+    }
+}
+
+//====================================================================================================
+
+
+integer getDynamicChannel(key _owner){
+    return 
+        -100000+(integer)("0x"+llList2String(llParseString2List(_owner, ["-"], []), 1));
+}
+
+notecardLine(string _line){
+    list l=llParseString2List(_line, [":"], []);
+    string cmd=llList2String(l, 0);
+    string param=llList2String(l, 1);
+    if(cmd=="CHANNEL"){
+        if(param=="dynamic") CHANNEL=-1;
+            else CHANNEL=(integer)param;
+    }else if(cmd=="ID"){
+        IDs=llParseString2List(param, [";"],[]);        
+    }
+}
+//====================================================================================================
+//====================================================================================================
+default{
+    state_entry() {
+        kQuery = llGetNotecardLine(NOTECARD, iLine=0);
+    }
+    
+    changed(integer change){   
+        if(change&CHANGED_OWNER)llResetScript();
+        if(change&CHANGED_INVENTORY)llResetScript();
+        if(change&CHANGED_LINK)llResetScript();
+    }
+    
+    dataserver(key query_id, string data) {
+        if (query_id == kQuery) {
+            if(data == EOF){
+                state run;
+            }else{
+                kQuery = llGetNotecardLine(NOTECARD, ++iLine);
+                if((data!="") && (llGetSubString(data, 0, 0)!="#")){
+                    notecardLine(data);
+                }
+            }
+        }
+    }
+}
+
+//====================================================================================================
+state run{
+    state_entry(){
+        loadPrims();
+        owner=llGetOwner();
+        if(CHANNEL==-1) CHANNEL=getDynamicChannel(owner);
+        llListen(CHANNEL, "", NULL_KEY, "");     
+        setIrisTexture("default", FALSE);
+        setScleraTexture("default", FALSE);
+    }
+
+    changed(integer change){
+        if(change&CHANGED_OWNER)llResetScript();
+        if(change&CHANGED_INVENTORY)llResetScript();
+        if(change&CHANGED_LINK)llResetScript();
+    }
+
+    listen(integer _channel, string _name, key _id, string _message){
+        if(llGetOwnerKey(_id)==owner){
+            list l=llParseString2List(_message, [" "], []);
+            string cmd=llList2String(l, 0);
+            if(llListFindList(IDs, [cmd])!=-1){
+                l=llDeleteSubList(l, 0, 0);
+                string part=llList2String(l, 0);
+                if(part=="iris") processIris(l);
+                else if(part=="sclera") processSclera(l);
+                else if(part=="pupil") processPupil(l);
+                else if(part=="settings") processSetting(l);
+                else if(part=="reset") llResetScript();
+                else if(part=="feedback"){                   
+                    feedbackEnabled=llList2String(l, 1)=="on";
+                }else if(part=="debug"){ 
+                    isDebugging=(llList2String(l, 1)=="on");
+                }
+            }
+        }
+    }
+
+    timer(){
+        updateSunDilation();
+    }
+}
