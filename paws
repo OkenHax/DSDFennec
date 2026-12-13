@@ -1,0 +1,481 @@
+//====================================================================================================
+// (c)2010 Elise Falguera
+//====================================================================================================
+//====================================================================================================
+list IDs;
+integer CHANNEL=78036;
+string NOTECARD="settings";
+//===========================================
+key owner;
+integer giveFeedback=FALSE;  
+integer giveDebug;
+
+key kQuery; 
+integer iLine; 
+
+//=========================================== 
+// Claws
+list claw_settings;
+float claw_current;
+
+//=========================================== 
+// Textures
+list tex_textures; //[name, uuid, scale, offset]
+list tex_sets; //[prim, link_num, textures_count, current_tex]+[texture_names]
+
+//===========================================
+// Particles 
+integer walking=FALSE;
+integer walkEnabled=TRUE;
+integer running=FALSE;
+integer runEnabled=TRUE;
+
+integer particle_enabled;
+float particle_timer;
+integer particle_inverted; 
+integer particle_randomizedColors;
+string particle_texture;
+vector particle_startColor;
+vector particle_endColor;
+
+vector particle_startSize = <.4,.2,.7>;
+vector particle_endSize = <.4,.4,.7>;
+
+list particle_colors=[
+    <1.0,0.0,0.0>,    <1.0,0.5,0.5>,    <0.0,1.0,0.0>,    <0.5,1.0,0.5>,
+    <0.0,0.0,1.0>,    <0.5,0.5,1.0>,
+    <1.0,1.0,0.0>,    <1.0,1.0,0.5>,    <0.0,1.0,1.0>,    <0.5,1.0,1.0>,
+    <1.0,0.0,1.0>,    <1.0,0.5,1.0>,
+    <1.0,1.0,1.0>,
+    <0.0,0.0,0.0>
+];
+
+list particle_textureNames=["a","b","c","lion","wolf","f","g","h","i","j"];
+
+list particle_textureUUIDs=[
+    "3bd8d97f-7d8e-1a24-9cc3-ea60d8d68091",    "09115222-b621-8bb1-2e47-17b9f93d676a",
+    "bc8dc708-0a49-0a1b-c923-5c0a5365fda5",    "50908512-73d9-ffc7-e3f1-b3c51828b89d",
+    "5abfeb2d-5987-303c-52f6-52c27e150f8f",    "fd1d9474-2f0a-9963-6d3a-80928a89b0dc",
+    "3a990699-e377-9fce-698f-b22aeade12f7",    "64a18054-f73f-7be1-5efa-4ad3f94ef0f8",
+    "b88d23be-7bfc-9ee6-c9e4-9982ee12e5ca",    "001f61f0-9de4-b83b-c873-9a6add0778dd"
+];
+integer particle_currentTexture;
+
+//============================================================
+//Claws
+//==========================================================================================================
+notecardLine(string line){
+    list l=llParseString2List(line, [":"], []);
+    string cmd=llList2String(l, 0);
+    if(cmd=="CHANNEL"){ 
+        CHANNEL=llList2Integer(l, 1);
+    }else if(cmd=="ID"){ 
+        IDs=llParseString2List(llList2String(l, 1), [",", ";"], []);
+    }else if(cmd=="CLAW"){
+        claw_add(llList2String(l, 1));
+    }else if(cmd=="PARTICLE"){
+        cmd=llList2String(l, 1);
+        if(cmd=="ENABLED"){ particle_setEnabled(llList2String(l, 2)=="TRUE");
+        }else if(cmd=="DEFAULT_TEXTURE"){ particle_setTexture(llList2String(l, 2));
+        }else if(cmd=="DEFAULT_COLOR"){ particle_setColor(llList2String(l, 2));
+        }else if(cmd=="SIZE"){ particle_setSize(llList2String(l, 2));
+        }else if(cmd=="INVERTED"){ particle_setInverted(llList2String(l, 2)=="TRUE");
+        }else if(cmd=="RATE"){ particle_setRate(llList2Float(l, 2));
+        }
+    }else if(cmd=="TEXTURE"){
+        cmd=llList2String(l, 1);
+        if(cmd=="REGTEX"){
+            tex_addTexture(llList2String(l, 2));
+        }else if(cmd=="BIND"){
+            tex_addSet(llList2String(l, 2));
+        }else if(cmd=="SET"){
+            l=llParseString2List(llList2String(l, 2), [";"], []);
+            tex_setTex("set", llList2String(l, 0), llList2String(l, 1));
+        }
+    }
+}
+integer isVector(string s){
+    list split = llParseString2List(s, [" "], ["<", ">", ","]);
+    if(llGetListLength(split) != 7)
+        return 0;
+    return !((string)((vector)s) == (string)((vector)((string)llListInsertList(split, ["-"], 5))));
+}
+integer searchPrim(string prim){
+    integer i=llGetNumberOfPrims();
+    while(i>0){
+        if(llGetLinkName(i)==prim) return i;
+        --i;
+    }
+    return -1;
+}
+//==========================================================================================================
+// Claws
+claw_add(string claw){
+    list l=llParseString2List(claw, [";"], []);
+    integer linkNum=searchPrim(llList2String(l, 0));
+    string sMin=llList2String(l, 1);
+    string angle=llList2String(l, 2);
+    if(linkNum!=-1){
+        claw_settings+=[linkNum, (vector)sMin, (vector)angle];
+    }else feedback("syntax error: "+claw);
+}
+
+claw_rot(string percent){
+    if(percent=="inc"){
+        claw_current+=0.1;
+        if(claw_current>1.0) claw_current=1.0;    
+    }else if(percent=="dec"){
+        claw_current-=0.1;
+        if(claw_current<0.0) claw_current=0.0;
+    }else{
+        claw_current=(float)percent/100.0;
+    }
+    integer i=llGetListLength(claw_settings)-3;
+    while(i>=0){
+        //100%=out, 0%=sheath
+        vector vMin=llList2Vector(claw_settings, i+1);
+        vector angle=llList2Vector(claw_settings, i+2)*claw_current;
+        rotation x_angle = llEuler2Rot( angle*DEG_TO_RAD );
+        rotation new_rot = x_angle*llEuler2Rot(vMin*DEG_TO_RAD);       
+        
+        llSetLinkPrimitiveParamsFast(llList2Integer(claw_settings, i),[PRIM_ROTATION, new_rot/llGetLocalRot()]);
+        i-=3;
+    }
+}
+
+//==========================================================================================================
+// Textures
+tex_addTexture(string tex){
+    list t=llParseString2List(tex, [";"], []);
+    if(llListFindList(tex_textures, [llList2String(t, 0)])==-1){
+        //[name, uuid, scale, offset] // Avoids casts during run
+        tex_textures=tex_textures+[llList2String(t, 0), llList2Key(t, 1), (vector)llList2String(t, 2), (vector)llList2String(t, 3)];
+    }else feedback("texture already registred; skipped: "+llList2String(t, 0));
+}
+
+tex_addSet(string set){
+    list s=llParseString2List(set, [";"], []);
+    integer index=llListFindList(tex_sets, [llList2String(s, 0)]);  //search prim;
+    if(index==-1){ //Add prim in front
+        index=0;
+        string prim=llList2String(s, 0);
+        integer iPrim=searchPrim(prim);
+        if(iPrim!=-1){
+            //[prim, link_num, textures_count, current_tex]
+            tex_sets=[prim, iPrim, 0, 0]+tex_sets;
+        }else{
+            feedback("Prim not found: "+prim);
+            return;
+        }
+    }
+    integer i=0;
+    
+    while(++i<llGetListLength(s)){
+        string textureName=llList2String(s, i);
+        if(llListFindList(tex_textures, [textureName])!=-1){
+            tex_sets=llListReplaceList(tex_sets, [llList2Integer(tex_sets, index+2)+1], index+2, index+2); //Inc texture count
+            //[prim, link_num, textures_count, current_tex]+[texture_names]
+            tex_sets=llListInsertList(tex_sets,[textureName], index+4);
+        }else{ 
+            feedback("Unknown texture: "+textureName);
+        }
+    }
+}
+
+tex_resetToDefault(){
+    integer i=0;
+    integer max=llGetListLength(tex_sets);
+    while(i<max){
+        //[prim, link_num, textures_count, current_tex]+[texture_names]
+        integer linkNum=llList2Integer(tex_sets, i+1);
+        integer texCount=llList2Integer(tex_sets, i+2);
+        string texName=llList2String(tex_sets, i+4+(texCount-1));
+        integer intexTex=llListFindList(tex_textures, [texName]);
+        
+        key texture=llList2Key(tex_textures, intexTex+1);
+        vector scale=llList2Vector(tex_textures, intexTex+2);
+        vector offset=llList2Vector(tex_textures, intexTex+3);     
+        tex_sets=llListReplaceList(tex_sets, [(texCount-1)], i+3, i+3); //changing curTex  
+        
+        llSetLinkPrimitiveParamsFast(linkNum, [PRIM_TEXTURE, ALL_SIDES, texture, scale, offset, 0.0]);
+        i+=4+texCount;    
+    }
+}
+
+tex_setTex(string cmd, string prim, string alias){
+    if(cmd=="set"){
+        integer indexPrim=llListFindList(tex_sets, [prim]);
+        if(indexPrim!=-1){
+            integer linkNum=llList2Integer(tex_sets, indexPrim+1);
+            integer texCount=llList2Integer(tex_sets, indexPrim+2);
+            //integer curTex=llList2Integer(tex_sets, indexPrim+3);
+            list sub=llList2List(tex_sets, indexPrim+4, indexPrim+4+texCount);  // Urg, slow !!!
+
+            integer indexTex=llListFindList(sub, [alias]);
+            if((indexTex!=-1) && (indexTex<texCount)){ 
+                tex_sets=llListReplaceList(tex_sets, [indexTex], indexPrim+3, indexPrim+3); //changing curTex
+                //already checked when we added it
+                integer indexTex2=llListFindList(tex_textures, [alias]);
+
+                key texture=llList2Key(tex_textures, indexTex2+1);
+                vector scale=llList2Vector(tex_textures, indexTex2+2);
+                vector offset=llList2Vector(tex_textures, indexTex2+3);
+                //feedback("texture set");
+                llSetLinkPrimitiveParamsFast(linkNum, [PRIM_TEXTURE, ALL_SIDES, texture, scale, offset, 0.0]);
+            }else{ feedback("texture not found for this prim"); }
+        }
+    }else{ //prev/next
+        integer indexPrim=llListFindList(tex_sets, [prim]);
+        if(indexPrim!=-1){
+            integer linkNum=llList2Integer(tex_sets, indexPrim+1);
+            integer texCount=llList2Integer(tex_sets, indexPrim+2);
+            integer curTex=llList2Integer(tex_sets, indexPrim+3);
+         
+            if(cmd=="next"){
+                curTex=(curTex+1)%texCount;
+            }else if(cmd=="prev"){
+                --curTex;
+                if(curTex<0) curTex=texCount-1;
+            }else return;
+        
+            alias=llList2String(tex_sets, indexPrim+4+curTex);
+            tex_sets=llListReplaceList(tex_sets, [curTex], indexPrim+3, indexPrim+3); //changing curTex
+        
+            integer indexTex=llListFindList(tex_textures, [alias]);
+
+            key texture=llList2Key(tex_textures, indexTex+1);
+            vector scale=llList2Vector(tex_textures, indexTex+2);
+            vector offset=llList2Vector(tex_textures, indexTex+3);
+            //feedback("texture set");
+            llSetLinkPrimitiveParamsFast(linkNum, [PRIM_TEXTURE, ALL_SIDES, texture, scale, offset, 0.0]);  
+        }
+    }
+}
+
+//==========================================================================================================
+
+particle_update()
+{
+    if(particle_randomizedColors){
+        particle_startColor=particle_endColor=llList2Vector(particle_colors, (integer)llFrand(llGetListLength(particle_colors)));
+    }
+
+    llParticleSystem([  PSYS_PART_MAX_AGE,3.0,
+                        PSYS_PART_FLAGS,PSYS_PART_EMISSIVE_MASK,
+                        PSYS_PART_START_COLOR, particle_startColor,
+                        PSYS_PART_END_COLOR, particle_endColor,
+                        PSYS_PART_START_SCALE,particle_startSize,
+                        PSYS_PART_END_SCALE,particle_endSize,
+                        PSYS_SRC_PATTERN, PSYS_SRC_PATTERN_DROP,
+                        PSYS_SRC_BURST_RATE,0.5,
+                        PSYS_SRC_ACCEL, <0,0,0.0>,
+                        PSYS_SRC_BURST_PART_COUNT,1,
+                        PSYS_SRC_BURST_RADIUS,0.1,
+                        PSYS_SRC_BURST_SPEED_MIN,0.1,
+                        PSYS_SRC_BURST_SPEED_MAX,0.1,
+                        PSYS_SRC_INNERANGLE,1.54,
+                        PSYS_SRC_OUTERANGLE,1.55,
+                        PSYS_SRC_OMEGA, <0,0,10>,
+                        PSYS_SRC_MAX_AGE, 0.0,
+                        PSYS_SRC_TEXTURE, particle_texture,
+                        PSYS_PART_START_ALPHA, 1.0,
+                        PSYS_PART_END_ALPHA, 0.0
+                            ]);
+}
+
+
+particle_setEnabled(integer _enabled){
+    particle_enabled=_enabled;
+    if(_enabled){
+        feedback("pawprint enabled");
+    }else{
+        feedback("pawprint disabled");
+        llParticleSystem([]); 
+    }
+}
+
+particle_setRate(float rate){   
+    particle_timer=1.0-rate;
+    feedback("pawprint rate: "+(string)rate);
+}
+
+particle_setColor(string _color){
+    if(isVector(_color)){
+        particle_startColor=particle_endColor=((vector)_color)/255.0;
+        particle_randomizedColors=FALSE;
+        feedback("setting pawprints color: "+_color);
+    }else{
+        if(_color=="random"){
+            particle_randomizedColors=TRUE;
+            feedback("setting pawprints color: Random");
+        }else feedback(_color+" isn't a valid color vector");
+    }
+}
+
+particle_setTexture(string _texture){
+    if(_texture=="next"){
+        particle_currentTexture=(particle_currentTexture+1)%llGetListLength(particle_textureNames);
+    }else if(_texture=="prev"){
+        particle_currentTexture=(particle_currentTexture-1);
+        if(particle_currentTexture=-1) particle_currentTexture=llGetListLength(particle_textureNames)-1;
+    }else{
+        integer index=llListFindList(particle_textureNames, [_texture]);
+        if(index==-1){
+            feedback("Unknown pawprint texture: "+_texture);
+            return;
+        }
+        particle_currentTexture=index;
+    }
+    particle_texture=llList2String(particle_textureUUIDs, particle_currentTexture);
+    feedback("pawprint texture set to: "+llList2String(particle_textureNames, particle_currentTexture));
+}
+
+particle_setSize(string size){
+    vector s=(vector)size;
+
+    if(particle_inverted) particle_startSize=particle_endSize=<-s.x, s.y, s.z>;
+        else particle_startSize=particle_endSize=s;
+}
+
+particle_setInverted(integer _inverted){
+    if(particle_inverted!=_inverted){
+        particle_inverted=_inverted;
+        particle_startSize=particle_endSize=<-particle_startSize.x, particle_startSize.y, particle_startSize.z>;
+    }
+}
+
+processCommand(list cmds){
+    string cmd=llList2String(cmds, 1);
+    if(cmd=="pawprints"){
+        cmd=llList2String(cmds, 2);
+        if(cmd=="color"){ particle_setColor(llDumpList2String(llList2List(cmds, 3, -1), ""));
+        }else if(cmd=="texture"){ particle_setTexture(llList2String(cmds, 3));
+        }else if(cmd=="enabled"){ particle_setEnabled(llList2String(cmds, 3)=="on");
+        }
+    }else if(cmd=="texture"){
+        cmd=llList2String(cmds, 2);
+        if((cmd=="set")||(cmd=="next")||(cmd=="next")){
+            tex_setTex(cmd, llList2String(cmds, 3), llList2String(cmds, 4));
+        }else if(cmd=="reset"){
+            tex_resetToDefault();
+        }
+    }else if(cmd=="claw"){
+        claw_rot(llList2String(cmds, 2));
+    }else if(cmd=="state"){
+        string param=llList2String(cmds, 3);
+        if(param=="walk"){
+            cmd=llList2String(cmds, 2);                        
+            if(cmd=="start"){
+                if(particle_enabled){
+                    llSetTimerEvent(particle_timer);
+                    particle_update();
+                }
+            }else if(cmd=="stop"){
+                if(!running){ 
+                    llSetTimerEvent(0.0);
+                    llParticleSystem([]); 
+                }
+                walking=FALSE;
+            }
+        }else if(param=="run"){
+            cmd=llList2String(cmds, 2);                        
+            if(cmd=="start"){
+                if(particle_enabled){
+                    llSetTimerEvent(particle_timer);
+                    particle_update();
+                }
+            }else if(cmd=="stop"){
+                if(!walking){
+                    llSetTimerEvent(0.0);
+                    llParticleSystem([]);  
+                }
+                running=FALSE;
+            }
+        }
+    }else if(cmd=="reset") llResetScript();
+    else if(cmd=="feedback") giveFeedback=(llList2String(cmds, 2)=="on");
+    else if(cmd=="debug") giveDebug=(llList2String(cmds, 2)=="on");
+    else if(cmd=="invisiprim") setInvisiprims(llList2String(cmds, 2)=="on");
+}
+    
+    
+setInvisiprims(integer enabled){
+    integer i=llGetNumberOfPrims();
+    while(i>0){
+        if(llGetLinkName(i)=="invisiprim"){
+            llSetLinkAlpha(i, (float)enabled, ALL_SIDES);
+        }
+        --i;
+    }
+}
+//======================================================================================
+feedback(string _msg){
+    if(giveFeedback) llOwnerSay(_msg);
+}
+debug(string _msg){
+    if(giveFeedback) llOwnerSay(_msg);
+}
+integer getDynamicChannel(key _owner){
+    return
+        -100000+(integer)("0x"+llList2String(llParseString2List(_owner, ["-"], []), 1));
+}
+
+//======================================================================================
+//======================================================================================
+default{
+    state_entry() {
+        owner=llGetOwner();
+        kQuery = llGetNotecardLine(NOTECARD, iLine=0);
+    }
+    
+    changed(integer mask){   
+        if(mask & CHANGED_OWNER) llResetScript();
+        if(mask&CHANGED_INVENTORY) llResetScript();
+    }
+    
+    dataserver(key query_id, string data) {
+        if (query_id == kQuery) {
+            if(data == EOF){
+                state run;
+            }else{
+                kQuery = llGetNotecardLine(NOTECARD, ++iLine);
+                if((data!="") && (llGetSubString(data, 0, 0)!="#")){
+                    notecardLine(data);
+                }
+            }
+        }
+    }
+}
+
+//======================================================================================
+state run
+{
+    state_entry(){
+        particle_update();
+        llListen(CHANNEL, "", NULL_KEY, "");
+        giveFeedback=TRUE;
+        llParticleSystem([]); 
+        llOwnerSay("_____MEMORY: "+(string)llGetFreeMemory());
+        tex_resetToDefault();
+    }
+
+    timer(){
+        particle_update();
+    }
+
+    changed(integer change){
+        if(change&CHANGED_OWNER)llResetScript();
+        if(change&CHANGED_INVENTORY)llResetScript();
+        if(change&CHANGED_LINK)llResetScript();
+    }
+    
+    listen(integer chan, string name, key id, string message){
+        if(llGetOwnerKey(id)==owner){
+            list l=llParseString2List(message, [" "], []);
+            string cmd=llList2String(l, 0);
+            if(llListFindList(IDs, [cmd])!=-1){
+                processCommand(l);
+            }
+        }
+    }
+}
