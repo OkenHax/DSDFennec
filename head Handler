@@ -1,0 +1,656 @@
+//====================================================================================================
+// (c)2010 Nicolas Falguera
+//====================================================================================================
+//====================================================================================================
+integer CHANNEL=78036;
+list IDs;
+//=======================================
+key kQuery;
+integer iLine;
+
+key owner;
+//=======================================
+//Blink
+integer blink_enabled;
+
+list blink_frequencies;
+integer blink_currentFrequency;
+ 
+
+list blink_newAnim;
+integer blink_animChanged;
+integer blink_newFrames;
+
+list blink_currentAnim;
+integer blink_currentFrame;
+integer blink_frames;
+
+integer F_RELAXED=0;
+integer F_SAD    =1;
+integer F_ANGRY  =2;
+integer F_ALERT  =3;
+
+integer F_FRAMEA =4;
+integer F_FRAMEB =5;
+integer F_FRAMEC =6;
+integer F_CLOSED =7;
+
+list blink_maps=[
+//frame1/relaxed
+"94b925ca-c523-d86f-cd1c-14b573c46082",
+"8e7dc1df-1aee-dc23-a41a-0848c9831b13",
+"e5cf053a-0545-71a5-b6d7-f83f274f7683",
+"1463c404-22ae-7856-6ea1-390a6f248572",
+"7b1f8308-d587-095e-c8a6-11657f59be86",
+"312915b4-6e50-8279-cbae-4df63a456f82",
+"8f373abf-3ad2-c843-f1af-ca9b05609758",
+"8f373abf-3ad2-c843-f1af-ca9b05609758",
+//sad
+"5b713895-f522-8910-f950-bf16c501faa2",
+"1f13db6d-95de-1478-71cc-f624ad4f4c6b",
+"d80cca29-2108-164f-0e0f-6027e1092154",
+"491e6e2e-38c1-6904-691b-2d9e2383084a",
+"be78d853-65bf-155f-b75f-cc310b192ecd",
+"401ab592-e950-7ca5-938c-b098e7f765a6",
+"852b4b68-bf07-d754-2d2d-899c2826f881",
+"852b4b68-bf07-d754-2d2d-899c2826f881",
+//angry
+"941f429b-a610-2fac-f2a6-4abdaefb7424",
+"96e24a84-4d5c-4a2c-f3d6-56fbed0eee89",
+"57a53a06-8a1f-7960-c41e-6ed6ab73dd13",
+"9fa4c11f-52db-4c81-63e0-702de96b0922",
+"aaab566f-41e4-7132-6383-939f293dc755",
+"3aefa4eb-143e-768a-320f-79ca29c7aaa9",
+"817cf385-89c5-a9b5-3ffe-0ff515e1df5e",
+"817cf385-89c5-a9b5-3ffe-0ff515e1df5e",
+//shocked
+"11dbd659-8464-ce50-6f20-0909e195e7a4",
+"a71d73ef-b769-7cb3-94a5-12db09fda49f",
+"deb9f091-36f4-c869-f71f-db50c0a795c1",
+"11abb685-dcf1-4f3b-ec5f-98277188dceb",
+"00d3db3a-9552-2fae-8a83-91564c28e8c8",
+"10554c75-ed3d-b4f4-49c0-a4bc41533276",
+"0eacb6c8-c566-97bd-009e-828ee79b6085",
+"0eacb6c8-c566-97bd-009e-828ee79b6085",
+//frame 1
+"11dbd659-8464-ce50-6f20-0909e195e7a4",
+"a71d73ef-b769-7cb3-94a5-12db09fda49f",
+"deb9f091-36f4-c869-f71f-db50c0a795c1",
+"388a22ca-c9de-7cef-00b4-f464bd8cf49a",
+"a16365a0-f512-ced7-dcaf-1f1bb136bed7",
+"10554c75-ed3d-b4f4-49c0-a4bc41533276",
+"0eacb6c8-c566-97bd-009e-828ee79b6085",
+"0eacb6c8-c566-97bd-009e-828ee79b6085",
+//frame 2/sleepy
+"943cd4dc-92ed-6e80-6044-e7f3562fd234",
+"57af9466-bd98-ceb8-e7b2-352c39ba9d48",
+"eadfd14f-583a-70ec-c450-a0ca8ce99dcc",
+"0dc295ce-6ea5-e5a2-edc5-6fdcbe85ee21",
+"4190549e-4789-1e9f-6116-3713ddb96715",
+"ecb1f5df-98a7-ec3d-dc05-e85b91be0a8b",
+"547a8162-f488-a8cd-05dd-0bfcbe70835d",
+"547a8162-f488-a8cd-05dd-0bfcbe70835d",
+//frame 3
+"6cd70ebb-a448-932b-1f66-d2d0cf9ea183",
+"d0625889-bdaa-5f20-7a3b-88b25969165b",
+"d4e9f1cd-df04-6494-fb9c-9239e330320c",
+"33b23b00-5a3b-280f-7a02-78e0c82dc089",
+"0001a5c3-6146-f33b-e756-12a71456e011",
+"044c6f20-04a3-2c21-73f3-f20a8e385e74",//"76f0dbed-70e2-c8f8-12eb-716608831e23",
+"5c7d257c-bc67-d2ee-7605-6f96ff0e00fb",
+"d77ee325-51e9-9621-6920-e31c925b2425",
+//Closed
+"44151714-9138-6254-6823-cbe910ada6a7",
+"9d18e500-22b4-48ba-4411-643a247a76a4",
+"c7e52997-ece7-5d0e-a556-413aa926dc37",
+"4732c273-6084-5add-405e-832532b18d91",
+"91431ee3-d9d9-877b-947f-9ab0b1c2d893",
+"9a57d5b6-cad4-07d6-e7ad-c138ab4349dd",
+"93fc9722-10d0-eae2-ac72-7008d0c6cd87",
+"b133ca32-0ad0-62ac-5099-73367088e188"
+];
+
+
+//=======================================
+//Blink
+
+integer state_enabled; //bit_list
+integer state_on; //bit_list
+
+list state_settings;
+integer state_current;
+//=======================================
+
+
+integer muzzleAttached;
+//===========================================
+list blinkFrequencies;// [name; min; max]
+integer currentblinkFrequency;
+
+integer isDebugging;
+integer feedbackEnabled=TRUE;
+
+list shineList;
+list linkNames=[
+    "preload", "preload2", "highlight_left", "highlight_right"
+];
+float currentAlpha=0.4;
+list linkNumbers;
+//==============================================================================================
+//==============================================================================================
+//Blink
+addBlinkFrequency(string _frequency){
+    list l=llParseString2List(_frequency, [";"], []);
+    string name=llList2String(l, 0);
+    if(llListFindList(blink_frequencies, [name])==-1){
+        blink_frequencies=blink_frequencies+[name,llList2Float(l, 1),llList2Float(l, 2)];
+    }else feedback("Blink frequency already registred: "+_frequency);
+}
+
+setBlinkFrequency(string _default){
+    integer index=llListFindList(blink_frequencies, [_default]);
+    if(index!=-1){
+        blink_currentFrequency=index;
+        if(blink_currentFrame==0){//not currently in the blink animation
+            float min=llList2Float(blink_frequencies, blink_currentFrequency+1);
+            llSetTimerEvent(min+llFrand(llList2Float(blink_frequencies, blink_currentFrequency+2)-min));
+        }
+        feedback("Blink frequency set to: "+_default);
+    }else feedback("Cannot assign an unregistred frequency.");
+}
+
+setBlinkEnabled(string _enabled){
+    if(blink_enabled=(_enabled=="TRUE")){
+        llSetTimerEvent(0.5);
+    }else llSetTimerEvent(0.0);
+}
+//==============================================================================================
+//States
+switchState(string _state, integer _switch, integer _forced){
+    integer index=llListFindList(state_settings, [_state]);
+    if(index!=-1){
+        if(_switch) state_on= state_on|(1<<(index/3));
+            else state_on = state_on & (~(1<<(index/3)));
+        integer effective=state_on & state_enabled;
+
+        //Search
+        integer i=llGetListLength(state_settings)/3;
+        while(((effective&(1<<--i))==0) && (i>0));
+        i*=3;
+        
+        if(_forced || (i!=state_current)){
+            state_current=i;
+            //Build sculpt animation
+            blink_animChanged=TRUE;
+            blink_newAnim=[];
+            
+            //We'll preload next changes...
+            key nextRight;
+            key nextLeft;
+
+            //Now the ugly part, woot \o/ 
+            integer right=llList2Integer(state_settings, i+1);
+            integer left=llList2Integer(state_settings, i+2);
+            if(left==F_CLOSED){
+                if(right==F_CLOSED){
+                    blink_newFrames=1;
+                    blink_newAnim=[llList2Key(blink_maps, (F_CLOSED*8)+F_CLOSED)];
+                }else if(right==F_FRAMEB){
+                    blink_newFrames=5;
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEB *8)+F_CLOSED)];
+                }else{
+                    blink_newFrames=6;
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEB *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEA *8)+F_CLOSED),
+                        llList2Key(blink_maps, (right    *8)+F_CLOSED)];
+                }
+            }else if(left==F_FRAMEB){
+                if(right==F_CLOSED){
+                    blink_newFrames=5;
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_FRAMEB)];
+
+                }else if(right==F_FRAMEB){
+                    blink_newFrames=5;
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_FRAMEB *8)+F_FRAMEB)];
+                }else{
+                    blink_newFrames=6;
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEB *8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_FRAMEA *8)+F_FRAMEB),
+                        llList2Key(blink_maps, (right    *8)+F_FRAMEB)];
+                }
+            }else{
+                blink_newFrames=6;
+                if(right==F_CLOSED){
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_FRAMEB),
+                        llList2Key(blink_maps, (F_CLOSED*8)+F_FRAMEA),
+                        llList2Key(blink_maps, (F_CLOSED*8)+left)];
+                }else if(right==F_FRAMEB){
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_FRAMEB),
+                        llList2Key(blink_maps, (F_FRAMEB *8)+F_FRAMEA),
+                        llList2Key(blink_maps, (F_FRAMEB *8)+left)];
+                }else{
+                    blink_newAnim=[
+                        llList2Key(blink_maps, (F_FRAMEC *8)+F_FRAMEC),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED),
+                        llList2Key(blink_maps, (F_FRAMEB *8)+F_FRAMEB),
+                        llList2Key(blink_maps, (F_FRAMEA *8)+F_FRAMEA),
+                        llList2Key(blink_maps, (right    *8)+left)];
+                }
+            }
+            llSetLinkPrimitiveParamsFast(linkName2Number("preload"), [
+                PRIM_TEXTURE, 0, llList2Key(blink_newAnim, 0), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 1, llList2Key(blink_newAnim, 1), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 2, llList2Key(blink_newAnim, 2), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 3, llList2Key(blink_newAnim, 3), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 4, nextRight, <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 5, nextLeft, <0,0,0>, <0,0,0>, 0.0,
+                
+                PRIM_TEXTURE, 6, llList2Key(blink_maps, (llList2Integer(state_settings, 0+1)*8)+llList2Integer(state_settings, 0+2)), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 8, llList2Key(blink_maps, (llList2Integer(state_settings, 3+1)*8)+llList2Integer(state_settings, 3+2)), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 7, llList2Key(blink_maps, (llList2Integer(state_settings, 6+1)*8)+llList2Integer(state_settings, 6+2)), <0,0,0>, <0,0,0>, 0.0
+            ]);
+            llSetLinkPrimitiveParamsFast(linkName2Number("preload2"), [
+                PRIM_TEXTURE, 0, llList2Key(blink_maps, (F_RELAXED *8)+F_RELAXED), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 1, llList2Key(blink_maps, (F_ANGRY *8)+F_ANGRY), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 2, llList2Key(blink_maps, (F_SAD *8)+F_SAD), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 3, llList2Key(blink_maps, (F_ALERT *8)+F_ALERT), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 4, llList2Key(blink_maps, (F_CLOSED *8)+F_CLOSED), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 5, llList2Key(blink_maps, (F_FRAMEA *8)+F_FRAMEA), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 6, llList2Key(blink_maps, (F_FRAMEB *8)+F_FRAMEB), <0,0,0>, <0,0,0>, 0.0,
+                PRIM_TEXTURE, 7, llList2Key(blink_maps, (F_FRAMEC *8)+F_FRAMEC), <0,0,0>, <0,0,0>, 0.0]);
+
+
+            llSetTimerEvent(0.1);//Launch blink to update
+        }//no effective state change
+    }//else skip
+}
+
+addState(string _state){
+    list expr=["RELAXED","SAD", "ANGRY", "ALERT", "SLEEPY2", "SLEEPY", "SLEEPY3","CLOSED"];
+
+    integer count=llGetListLength(state_settings)/3;
+    if(count<32){
+        list l=llParseString2List(_state, [";"], []);
+        string name=llList2String(l, 0);
+        if(llListFindList(blink_frequencies, [name])==-1){
+            state_settings=state_settings+[name,llListFindList(expr, [llList2String(l, 1)]), llListFindList(expr,[llList2String(l, 2)])];
+            state_enabled=state_enabled|(1<<count);
+        }else feedback("State already registred: "+_state);
+    }else feedback("Only supports up to 32 different states.");
+}
+
+enableState(string _state, integer _switch){
+    integer index=llListFindList(state_settings, [_state]);
+    if(index!=-1){
+        if(_switch){ 
+            state_enabled= state_enabled|(1<<(index/3));
+            feedback("Enabling state change on "+_state);
+        }else{ 
+            state_enabled = state_enabled & (~(1<<(index/3)));
+            feedback("Disabling state change on "+_state);
+        }
+            
+        switchState("default", TRUE, TRUE);
+    }
+}
+
+changeStateExpression(string _state, integer _id, string _expression){
+    list expr=["RELAXED","SAD", "ANGRY", "ALERT", "SLEEPY2", "SLEEPY", "SLEEPY3","CLOSED"];
+    integer index=llListFindList(state_settings, [_state]);
+    if(index!=-1){
+        if(_expression=="next"){
+            if(_id&1){
+                integer current=llList2Integer(state_settings, index+1);
+                current=(current+1)%8;
+                if(current==F_FRAMEA) ++current;
+                if(current==F_FRAMEC) ++current;
+                state_settings=llListReplaceList(state_settings, [current], index+1, index+1);
+            }
+            if(_id&2){
+                integer current=llList2Integer(state_settings, index+2);
+                current=(current+1)%8;
+                if(current==F_FRAMEA) ++current;
+                if(current==F_FRAMEC) ++current;
+                state_settings=llListReplaceList(state_settings, [current], index+2, index+2);
+            }
+        }else if(_expression=="prev"){
+            if(_id&1){
+                integer current=llList2Integer(state_settings, index+1);
+                if((--current)<0) current=7;
+                if(current==F_FRAMEA) --current;
+                if(current==F_FRAMEC) --current;
+                state_settings=llListReplaceList(state_settings, [current], index+1, index+1);
+            }
+            if(_id&2){
+                integer current=llList2Integer(state_settings, index+2);
+                if((--current)<0) current=7;
+                if(current==F_FRAMEA) --current;
+                if(current==F_FRAMEC) --current;
+                state_settings=llListReplaceList(state_settings, [current], index+2, index+2);
+            }
+        }else{
+            integer i=llListFindList(expr, [_expression]);
+            llOwnerSay(_expression);
+            if(i!=-1){
+                if(_id&1) state_settings=llListReplaceList(state_settings, [i], index+1, index+1);
+                if(_id&2) state_settings=llListReplaceList(state_settings, [i], index+2, index+2);
+            }
+        }
+        feedback("Eyes Expression: "+llList2String(expr, llList2Integer(state_settings, index+1))+" "+llList2String(expr, llList2Integer(state_settings, index+2)));
+    }
+}
+//==============================================================================================
+//Shine
+setShineSettings(string cmd, string p1, string p2){
+    if(cmd=="texture"){
+        integer index=llListFindList(shineList, [p1]);
+        if(index!=-1){
+            feedback("Shine type set to: "+p1);
+            llSetLinkTexture(linkName2Number("highlight_left"), llList2Key(shineList, index+1), ALL_SIDES);
+            llSetLinkTexture(linkName2Number("highlight_Right"), llList2Key(shineList, index+1), ALL_SIDES);              
+        }else feedback("shine texture not found: "+p1);
+    }else if(cmd=="alpha"){
+        if(p1=="inc"){
+            if(currentAlpha<1.0) currentAlpha+=0.1;   
+        }else if(p1=="dec"){ 
+            if(currentAlpha>0.0) currentAlpha-=0.1;   
+        }else{
+            float fp2=(float)p1;
+            if((fp2>=0.0) && (fp2<=100.0)) currentAlpha=fp2/100.0;   
+                else return;        
+        }      
+        feedback("Shine alpha set to: "+(string)currentAlpha);
+        llSetLinkAlpha(linkName2Number("highlight_left"), currentAlpha, ALL_SIDES);
+        llSetLinkAlpha(linkName2Number("highlight_Right"), currentAlpha, ALL_SIDES);
+    }
+}
+
+addShine(string param){
+    list l=llParseString2List(param, [";"], []);
+    shineList+=l;
+}        
+//==============================================================================================
+//Whiskers
+setWhiskersColor(string sColor){
+    if(isVector(sColor)){
+        integer i;
+        vector color=(vector)sColor/255.0;
+        for(i=llGetNumberOfPrims(); i>0; i--){
+            if(llGetSubString(llGetLinkName(i),0,6)=="whisker"){
+                llSetLinkColor(i, color, ALL_SIDES);
+            }
+        }
+    }else if(sColor=="random"){
+        list rnd=[<1.0,0.0,0.0>, <0.0,1.0,0.0>, <0.0,0.0,1.0>,
+        <1.0,1.0,0.0>,<1.0,0.0,1.0>,<0.0,1.0,1.0>];
+        integer i;
+        for(i=llGetNumberOfPrims(); i>0; i--){
+            if(llGetSubString(llGetLinkName(i),0,6)=="whisker"){
+                llSetLinkColor(i, llList2Vector(rnd, (integer)llFrand(llGetListLength(rnd))), ALL_SIDES);
+            }
+        }
+    }else feedback(sColor+" isn't a vector.");
+}
+
+toggleHideablesetWhickers(integer show){
+    integer i;
+    if(show){
+        for(i=llGetNumberOfPrims(); i>0; i--){
+            if(llGetLinkName(i) =="whisker X"){
+                llSetLinkAlpha(i, 0.0, ALL_SIDES);
+            }
+        } 
+    }else{
+        for(i=llGetNumberOfPrims(); i>0; i--){
+            if(llGetLinkName(i) =="whisker X"){
+                llSetLinkAlpha(i, 1.0, ALL_SIDES);
+            }
+        } 
+    }          
+}
+
+setWhiskersAlpha(float _alpha){
+    integer i;
+    for(i=llGetNumberOfPrims(); i>0; i--){
+        if(llGetSubString(llGetLinkName(i),0,6) =="whisker"){
+            llSetLinkAlpha(i, _alpha, ALL_SIDES);
+        }
+    }       
+}
+
+//==============================================================================================
+
+processCommand(string msg){
+    list l=llParseString2List(msg, [" "], []);
+    string id=llList2String(l, 0);
+    if(llListFindList(IDs, [id])!=-1){
+        string cmd=llList2String(l, 1);
+        string param=llList2String(l, 2);
+        if(cmd=="state"){
+            if(param=="start"){
+                switchState(llList2String(l, 3), TRUE, FALSE);
+            }else if(param=="stop"){
+                switchState(llList2String(l, 3), FALSE, FALSE);
+            }else if(param=="enable"){
+                enableState(llList2String(l, 3), TRUE);
+            }else if(param=="disable"){
+
+                enableState(llList2String(l, 3), FALSE);
+            }
+        }else if(cmd=="reset"){
+            llResetScript();
+        }else if(cmd=="feedback"){
+            feedbackEnabled=param=="on";
+        }else if(cmd=="channel"){
+            CHANNEL=(integer)param;
+        }else if(cmd=="whiskers"){
+            cmd=param;
+        
+            if(cmd=="color"){
+                setWhiskersColor(llDumpList2String(llList2List(l, 3, -1), " "));
+            
+            }else if(cmd=="alpha"){
+                setWhiskersAlpha( llList2Float(l, 3) );
+            }
+        }else if(cmd=="shine"){
+            setShineSettings(param, llList2String(l, 3), llList2String(l, 4));
+        }else if(cmd=="blink"){
+            cmd=param;
+            param=llList2String(l, 3);
+            if(cmd=="frequency"){
+                setBlinkFrequency(param);
+            }else if(cmd=="enabled"){
+                setBlinkEnabled(param);
+            }
+        }else{
+            id=cmd;
+            integer iId;
+            string cmd=param;
+            string param=llList2String(l, 3);
+            if(id=="eyes"){                iId=3;
+            }else if(id=="eye_left"){      iId=1;
+            }else if(id=="eye_right"){     iId=2;
+            }else return;//not for us
+            if(cmd=="expression"){
+                changeStateExpression(param, iId, llList2String(l, 4));
+                switchState("default", TRUE, TRUE); //update
+            }
+        }
+    }
+}
+
+notecardLine(string line){
+    list l=llParseString2List(line, [":"], []);
+    string cmd=llList2String(l, 0);
+    string param=llList2String(l, 1);
+    
+    if(cmd=="CHANNEL"){ 
+        CHANNEL=(integer)param;
+    }else if(cmd=="ID"){
+        IDs=llParseString2List(param, [";"], []);
+    }else if(cmd=="SHINE"){
+        addShine(param);
+    }else if(cmd=="BLINK"){
+        string param2=llList2String(l, 2);
+        if(param=="FREQUENCY") addBlinkFrequency(param2);
+        else if(param=="DEFAULT") setBlinkFrequency(param2);
+        else if(param=="ENABLED") setBlinkEnabled(param2);
+    }else if(cmd=="STATE"){
+        addState(param);        
+    }
+}
+
+//==============================================================================================
+debug(string s){
+    if(isDebugging) llOwnerSay(s);
+}
+
+feedback(string s){
+    if(feedbackEnabled) llOwnerSay(s);
+}
+
+loadPrims(){
+    linkNumbers=linkNames;
+    integer j=llGetListLength(linkNames);
+    while(--j>=0){
+        string name=llList2String(linkNames, j);
+        integer i=llGetNumberOfPrims();
+        while(i>1){
+            if(llGetLinkName(i)==name){
+                linkNumbers=llListReplaceList(linkNumbers, [i], j, j);
+                debug("link found:"+name);
+                jump next;
+            }
+            --i;
+        }
+        feedback("Link not found: "+name);
+        @next;
+    }
+}
+
+integer linkName2Number(string name){
+    return llList2Integer(linkNumbers, llListFindList(linkNames, [name]));
+}
+
+integer isVector(string s)
+{
+    list split = llParseString2List(s, [" "], ["<", ">", ","]);
+    if(llGetListLength(split) != 7)
+        return 0;
+    return !((string)((vector)s) == (string)((vector)((string)llListInsertList(split, ["-"], 5))));
+}
+//==============================================================================================
+//==============================================================================================
+
+default{
+    state_entry() {
+        integer i;
+        loadPrims();
+        owner=llGetOwner();
+        kQuery = llGetNotecardLine("settings", iLine=0);
+    }
+    
+    changed(integer change){   
+        if(change & CHANGED_OWNER) llResetScript();
+        if(change & CHANGED_INVENTORY) llResetScript();    
+        if(change   &CHANGED_LINK)llResetScript();    
+    }
+    
+    dataserver(key query_id, string data) {
+        if (query_id == kQuery) {
+            if(data == EOF){
+                state run;
+            }else{
+                kQuery = llGetNotecardLine("settings", ++iLine);
+                if((data!="") && (llGetSubString(data, 0, 0)!="#")){
+                    notecardLine(data);
+                }
+            }
+        }
+    }
+}
+
+//==============================================================================================
+state run
+{
+    state_entry()
+    {
+        llListen(CHANNEL, "", NULL_KEY, "");
+        switchState("default", TRUE, TRUE);
+        integer freemem = llGetFreeMemory();
+        integer memory = (integer)((float)freemem * 100.0 / 65536.0);
+        llOwnerSay( (string)memory + "% memory free ("+(string)freemem+" Byte)." );
+    }
+
+    changed(integer change){
+        if(change & CHANGED_OWNER) llResetScript();
+        if(change & CHANGED_INVENTORY) llResetScript();
+        if(change & CHANGED_LINK)llResetScript();
+    }
+
+    timer(){
+        llSetTimerEvent(0.075);
+        if(blink_animChanged){
+            if(blink_currentFrame==(blink_frames/2)){
+                blink_animChanged=FALSE;
+                blink_frames=blink_newFrames;
+                blink_currentAnim=blink_newAnim;
+                blink_currentFrame=(blink_frames/2);
+            }
+        }
+        
+        llSetLinkPrimitiveParamsFast(1, [PRIM_TYPE, PRIM_TYPE_SCULPT, llList2Key(blink_currentAnim, blink_currentFrame), PRIM_SCULPT_TYPE_CYLINDER]);
+        
+        ++blink_currentFrame;
+        if(blink_currentFrame==blink_frames){
+            blink_currentFrame=0;
+            if(blink_animChanged){
+                llSetTimerEvent(0.2);
+            }else{
+                blink_currentFrame=0;
+                float min=llList2Float(blink_frequencies, blink_currentFrequency+1);
+                llSetTimerEvent(min+llFrand(llList2Float(blink_frequencies, blink_currentFrequency+2)-min));
+            }
+        }
+
+    }
+
+
+    listen(integer channel, string name, key _id, string message){
+        if(llGetOwnerKey(_id)==llGetOwner()){
+            processCommand(message);
+        }
+    }
+}
