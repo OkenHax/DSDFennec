@@ -1,0 +1,306 @@
+//====================================================================================================
+// (c)2010 Elise Falguera
+//====================================================================================================
+//====================================================================================================
+//===================
+list IDs;
+integer CHANNEL;
+//===================
+key owner;
+integer giveFeedback=TRUE;
+integer giveDebug=FALSE;
+//===================
+key kQuery;
+integer iLine;
+string NOTECARD="settings";
+//===================
+list flex;
+float scaleWidth=1.0;
+float scaleHeight=1.0;
+integer currentWagStyle=1;
+    integer WAG_NORMAL=0;
+    integer WAG_WAG   =1;
+    integer WAG_RANDOM=2;
+
+
+list primTypes  =[
+        "1", "2", "3", "4", "5", "6", "7"
+];
+
+list primSizes=[
+    <1.400, 1.344, -0.99>, //1
+    <1.029, 1.344, -0.96>, //2
+    <0.722, 1.344, -0.86>, //3
+    <0.443, 1.344, -0.61>, //4
+    <0.263, 1.344,  0.11>, //5
+    <0.387, 1.344,  0.79>, //6
+    <0.347, 1.344,  0.9>  //7
+];
+
+
+list primNums;
+
+
+list Normal     =[2,  0.3, 0.3, 0.3, 0.3, <0.0, 0.0, 0.0>];
+list Stiff      =[3,  2.0, 3.0, 0.0, 3.0, <0.0, 0.0, 0.0>];
+list Flexible   =[3,  2.0, 0.0, 0.0, 3.0, <0.0, 0.0, 0.0>];
+list LowGravity =[3,  0.5, 1.0, 0.0, 2.0, <0.0, 0.0, 0.0>];
+list AntiGravity=[3, -0.5, 1.0, 0.0, 2.0, <0.0, 0.0, 0.0>];
+
+
+integer switch=0;
+string currentSpeed;
+list speeds=["none", "slow", "middle", "fast"];
+
+//=============================================================================
+//=============================================================================
+setFlex(string _flex){
+    if(_flex=="normal") flex=Normal;
+    else if(_flex=="stiff") flex=Stiff;
+    else if(_flex=="flexible") flex=Flexible;
+    else if(_flex=="low_gravity") flex=LowGravity;
+    else if(_flex=="anti_gravity") flex=AntiGravity;
+    else{
+        feedback("Unknocn tail flex setting \""+_flex+"\"");
+        return;
+    }
+    feedback("setting tail's flex type: "+_flex);
+    
+    llSetLinkPrimitiveParams(LINK_SET, [ PRIM_FLEXIBLE, 1]+flex);
+}
+
+setWag(string wag){
+    if(wag=="normal"){ currentWagStyle=WAG_NORMAL;
+    }else if(wag=="wag"){ currentWagStyle=WAG_WAG;
+    }else if(wag=="random"){ currentWagStyle=WAG_RANDOM;
+    }else{ feedback("Unknown twitch style: \""+wag+"\""); return;}
+    feedback("setting tail's twitch style: "+wag);
+}
+//=============================================================================
+moveNone(){
+    rotation rot;
+    rot=llEuler2Rot(<0, 0, 0> * DEG_TO_RAD );    // Create a rotation constant  
+    llSetRot(rot);
+    //llMessageLinked(LINK_SET, CHANGE_MOVE, (string)MOVE_LEFT,NULL_KEY);
+}
+
+moveLeft(integer randomized, float angle){
+    rotation rot;
+    if(randomized) rot=llEuler2Rot(<0, 0, -llFrand(angle)> * DEG_TO_RAD );    // Create a rotation constant  
+        else rot=llEuler2Rot(<0, 0, -angle> * DEG_TO_RAD );    // Create a rotation constant  
+    llSetRot(rot);
+    //llMessageLinked(LINK_SET, CHANGE_MOVE, (string)MOVE_LEFT,NULL_KEY);
+}
+
+moveRight(integer randomized, float angle){
+    rotation rot;
+    if(randomized) rot=llEuler2Rot(<0, 0, llFrand(angle)> * DEG_TO_RAD );    // Create a rotation constant 
+        else  rot=llEuler2Rot(<0, 0, angle> * DEG_TO_RAD );    // Create a rotation constant   
+    llSetRot(rot);
+    //llMessageLinked(LINK_SET, CHANGE_MOVE, (string)MOVE_RIGHT,NULL_KEY);
+}
+
+setSpeed(string speed){
+    if(speed=="next"){
+        speed=llList2String(speeds, (llListFindList(speeds, [currentSpeed])+1)%4);
+    }
+    feedback("setting tail's speed "+speed);
+    if(speed=="none")         llSetTimerEvent(0.0);
+    else if(speed=="slow")    llSetTimerEvent(0.7);
+    else if(speed=="middle")  llSetTimerEvent(0.4);   
+    else if(speed=="fast")    llSetTimerEvent(0.2);
+    else return;
+    currentSpeed=speed;
+    moveNone();
+}
+//=============================================================================
+getPrims(){ 
+    primNums=primTypes;
+    integer i;
+    i=llGetNumberOfPrims();
+    while(i>0){
+        integer index=llListFindList(primTypes, [llGetLinkName(i)]);
+        if(index!=-1){
+          primNums=llListReplaceList(primNums, [i], index, index);
+        }
+        --i;
+    }
+}
+
+integer getPrimNum(string p){
+    return llList2Integer(primNums, llListFindList(primTypes, [p]));
+}
+
+process(){
+    integer i=llGetListLength(primSizes);
+    while(--i>=0){
+        vector s=llList2Vector(primSizes, i);
+        llSetLinkPrimitiveParams(getPrimNum(llList2String(primTypes, i)), [
+            PRIM_TYPE, PRIM_TYPE_CYLINDER, PRIM_HOLE_DEFAULT, <0.0,1.0,0.0>, 0.0, <0.0,0.0,0.0>, <2.0-(1.0+s.z), 2.0-(1.0+s.z), 0.0>, <0.0,0.0,0.0>,
+            PRIM_SIZE, <s.x*scaleWidth, s.x*scaleWidth, s.y*scaleHeight>, 
+            PRIM_POSITION, <-(s.y*scaleHeight)/2.0, 0.0,0.0>]);
+    }         
+    llSetLinkPrimitiveParams(LINK_SET, [ PRIM_FLEXIBLE, 1]+flex);
+}
+
+feedback(string _msg){
+    if(giveFeedback) llOwnerSay(_msg);
+}
+
+debug(string _msg){
+    if(giveFeedback) llOwnerSay(_msg);
+}
+
+integer getDynamicChannel(key _owner){
+    return 
+        -100000+(integer)("0x"+llList2String(llParseString2List(_owner, ["-"], []), 1));
+}
+
+
+notecardLine(string _line){
+    list l=llParseString2List(_line, [":"], []);
+    string cmd=llList2String(l, 0);
+    string param=llList2String(l, 1);
+    if(cmd=="CHANNEL"){
+        if(param=="dynamic") CHANNEL=-1;
+            else CHANNEL=(integer)param;
+    }else if(cmd=="ID"){
+        IDs=llParseString2List(param, [";"],[]);        
+    }
+}
+
+//=============================================================================
+//=============================================================================
+
+default{
+    state_entry() {
+        kQuery = llGetNotecardLine(NOTECARD, iLine=0);
+    }
+    
+    changed(integer change){   
+        if(change&CHANGED_OWNER)llResetScript();
+        if(change&CHANGED_INVENTORY)llResetScript();
+        if(change&CHANGED_LINK)llResetScript();
+    }
+    
+    dataserver(key query_id, string data) {
+        if (query_id == kQuery) {
+            if(data == EOF){
+                state run;
+            }else{
+                kQuery = llGetNotecardLine(NOTECARD, ++iLine);
+                if((data!="") && (llGetSubString(data, 0, 0)!="#")){
+                    notecardLine(data);
+                }
+            }
+        }
+    }
+}
+
+state run{
+    state_entry(){
+        getPrims();
+        owner=llGetOwner();
+        if(CHANNEL==-1) CHANNEL=getDynamicChannel(owner);
+        llListen(CHANNEL, "", NULL_KEY, "");   
+        setFlex("normal");
+        process();
+    }
+
+    changed(integer change){
+        if(change&CHANGED_OWNER)llResetScript();
+        if(change&CHANGED_INVENTORY)llResetScript();
+        if(change&CHANGED_LINK)llResetScript();
+    }
+    
+    listen(integer channel, string name, key _id, string _msg){
+        if(llGetOwnerKey(_id)==owner){
+            list l=llParseString2List(_msg, [" "], []);
+            string cmd=llList2String(l, 0);
+            if(llListFindList(IDs, [cmd])!=-1){
+                string cmd=llList2String(l, 1);
+                if(cmd=="fluff"){
+                    cmd=llList2String(l, 2);
+                    if(cmd=="inc"){
+                        if(scaleWidth<3.5) scaleWidth+=0.2;
+                        else{
+                            feedback("Tail max fluff reached");
+                            return;
+                        }
+                    }else if(cmd=="dec"){
+                        if(scaleWidth>0.3) scaleWidth-=0.2;
+                        else{
+                            feedback("Tail min fluff reached");
+                            return;
+                        }
+                    }else{                        
+                        scaleWidth=(float)cmd/100.0;
+                    }
+                    process();
+                }else if(cmd=="length"){
+                    cmd=llList2String(l, 2);
+                    if(cmd=="inc"){
+                        if(scaleHeight<3.9) scaleHeight+=0.2;
+                        else{
+                            feedback("Tail max length reached");
+                            return;
+                        }
+                    }else if(cmd=="dec"){
+                        if(scaleHeight>0.3) scaleHeight-=0.2;
+                        else{
+                            feedback("Tail min length reached");
+                            return;
+                        }
+                    }else{                   
+                        scaleHeight=0.3+((float)cmd/100.0)*3.5; 
+                    }
+                    process();
+                }else if(cmd=="flex"){ 
+                    setFlex(llList2String(l, 2));   
+                }else if(cmd=="speed"){ 
+                    setSpeed(llList2String(l, 2));                
+                }else if(cmd=="wag"){
+                    setWag(llList2String(l, 2));
+                }else if(cmd=="reset"){
+                    scaleWidth=1.0;
+                    scaleHeight=1.0;
+                    process();
+                }
+            }else if(cmd=="all"){
+                cmd=llList2String(l, 1);
+                if(cmd=="reset") llResetScript();
+                else if(cmd=="callback"){ 
+                    giveFeedback=(llList2String(l, 2)=="on");
+                }
+                else if(cmd=="debug") giveDebug=(llList2String(l, 2)=="on");
+            }
+        }        
+    }
+
+    timer(){        
+        if(currentWagStyle==WAG_NORMAL){
+            if(switch<=4)  moveLeft(TRUE, 25.0);
+                else  moveRight(TRUE, 25.0);
+            switch=(switch+1)%8;            
+        }else if(currentWagStyle==WAG_WAG){
+                if(llFrand(15.0)<1.0){
+                    moveRight(FALSE, 25.0); 
+                    moveLeft(FALSE, 25.0);
+                    moveRight(FALSE, 25.0); 
+                    moveLeft(FALSE, 25.0);
+                }else{
+                    switch=(switch+1)&3;
+                    if(switch==0) moveLeft(FALSE, 12.5);
+                    else if(switch==1) moveLeft(FALSE, 25.0);
+                    else if(switch==2) moveRight(FALSE, 12.5);
+                    else if(switch==3) moveRight(FALSE, 25.0);
+                }
+        }else if(currentWagStyle==WAG_RANDOM){
+            if(llFrand(3.0)<=1.0){
+                if(llFrand(1.0)<0.5) moveLeft(TRUE, 25.0);
+                    else moveRight(TRUE, 25.0);
+            }
+        
+        }
+    }
+}
